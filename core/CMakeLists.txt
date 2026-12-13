@@ -12,6 +12,7 @@ FetchContent_Declare(
                     GIT_TAG 3.0.2
 )
 
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 FetchContent_MakeAvailable(nlohmann_json miniz)
 
 add_library(vgmb_core STATIC
