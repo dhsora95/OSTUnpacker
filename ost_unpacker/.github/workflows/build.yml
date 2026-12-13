@@ -1,0 +1,19 @@
+name: Build & Test Core
+
+on: [push]
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+      steps:
+        - name: Checkout code
+          uses: actions/checkout@v4
+
+        - name: Configure CMake
+          run: cmake -B build
+
+        - name: Build project
+          run: cmake --build build
+
+        - name: Run CLI smoke test
+          run: ./build/cli/vgmb_cli
