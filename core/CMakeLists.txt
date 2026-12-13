@@ -28,4 +28,4 @@ target_link_libraries(vgmb_core PUBLIC
         miniz
 )
 
-)
+
