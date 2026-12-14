@@ -8,16 +8,16 @@ namespace vgmb{
         {PlayMode::Sequential, "sequential"}
         });
 
-    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Variant, Variant::id, Variant::file, Variant::subsong);
+    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Variant, id, file, subsong);
 
-    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Manifest, Manifest::title, Manifest::mode, Manifest::sampleRate, Manifest::loopStart, Manifest::loopEnd, Manifest::variants);
+    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Manifest, title, mode, sampleRate, loopStart, loopEnd, variants);
 
 
-    std::string SerializeManifest(Manifest& manifest){
+    std::string SerializeManifest(const Manifest& manifest){
 
     }
 
     Manifest DeserializeManifest(const std::string& json){
-        
+
     }
 }
