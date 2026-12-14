@@ -14,10 +14,11 @@ namespace vgmb{
 
 
     std::string SerializeManifest(const Manifest& manifest){
-
+        nlohmann::json j = manifest;
+        return j.dump(2);
     }
 
     Manifest DeserializeManifest(const std::string& json){
-
+        return nlohmann::json::parse(json).get<Manifest>();
     }
 }

@@ -4,13 +4,13 @@
 #include <string>
 
 namespace vgmb {
-    enum class PlayMode { Single, Layered, Sequential }
+    enum class PlayMode { Single, Layered, Sequential };
 
     struct Variant {
         std::string id;
         std::string file;
         int subsong = 0;
-    }
+    };
 
     struct Manifest {
         std::string title;
@@ -18,7 +18,7 @@ namespace vgmb {
         int sampleRate;
         int loopStart, loopEnd;
         std::vector<Variant> variants;
-    }
+    };
 
     std::string SeralizeManifest(const Manifest& manifest);
 
