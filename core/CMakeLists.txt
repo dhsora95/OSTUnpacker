@@ -1,23 +1,48 @@
 include(FetchContent)
 
 FetchContent_Declare(
-            nlohmann_json
-                GIT_REPOSITORY https://github.com/nlohmann/json.git
-                    GIT_TAG v3.11.3
+    nlohmann_json
+    GIT_REPOSITORY https://github.com/nlohmann/json.git
+    GIT_TAG v3.11.3
 )
 
 FetchContent_Declare(
-            miniz
-                GIT_REPOSITORY https://github.com/richgel999/miniz.git
-                    GIT_TAG 3.0.2
+    miniz
+    GIT_REPOSITORY https://github.com/richgel999/miniz.git
+    GIT_TAG 3.0.2
+)
+
+# Minimal libvgmstream build: disable CLI, player plugins, and external system codecs for now
+set(BUILD_CLI OFF CACHE BOOL "" FORCE)
+set(BUILD_V123 OFF CACHE BOOL "" FORCE)
+set(BUILD_AUDACIOUS OFF CACHE BOOL "" FORCE)
+set(BUILD_FB2K OFF CACHE BOOL "" FORCE)
+set(BUILD_WINAMP OFF CACHE BOOL "" FORCE)
+set(BUILD_XMPLAY OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+
+set(USE_FFMPEG OFF CACHE BOOL "" FORCE)
+set(USE_MPEG OFF CACHE BOOL "" FORCE)
+set(USE_VORBIS OFF CACHE BOOL "" FORCE)
+set(USE_G719 OFF CACHE BOOL "" FORCE)
+set(USE_G7221 OFF CACHE BOOL "" FORCE)
+set(USE_ATRAC9 OFF CACHE BOOL "" FORCE)
+set(USE_CELT OFF CACHE BOOL "" FORCE)
+set(USE_SPEEX OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    vgmstream
+    GIT_REPOSITORY https://github.com/vgmstream/vgmstream.git
+    GIT_TAG master
+    GIT_SHALLOW TRUE
 )
 
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
-FetchContent_MakeAvailable(nlohmann_json miniz)
+FetchContent_MakeAvailable(nlohmann_json miniz vgmstream)
 
 add_library(vgmb_core STATIC
     src/Manifest.cpp
-        src/BundleWriter.cpp
+    src/BundleWriter.cpp
 )
 
 target_include_directories(vgmb_core PUBLIC
@@ -26,7 +51,6 @@ target_include_directories(vgmb_core PUBLIC
 
 target_link_libraries(vgmb_core PUBLIC
     nlohmann_json::nlohmann_json
-        miniz
+    miniz
+    libvgmstream
 )
-
-
