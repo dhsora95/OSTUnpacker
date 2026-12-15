@@ -2,14 +2,14 @@ include(FetchContent)
 
 FetchContent_Declare(
     nlohmann_json
-    GIT_REPOSITORY https://github.com/nlohmann/json.git
-    GIT_TAG v3.11.3
+    URL https://github.com/nlohmann/json/archive/refs/tags/v3.11.3.zip
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 
 FetchContent_Declare(
     miniz
-    GIT_REPOSITORY https://github.com/richgel999/miniz.git
-    GIT_TAG 3.0.2
+    URL https://github.com/richgel999/miniz/archive/refs/tags/3.0.2.zip
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 
 # Minimal libvgmstream build: disable CLI, player plugins, and external system codecs for now
@@ -32,9 +32,8 @@ set(USE_SPEEX OFF CACHE BOOL "" FORCE)
 
 FetchContent_Declare(
     vgmstream
-    GIT_REPOSITORY https://github.com/vgmstream/vgmstream.git
-    GIT_TAG master
-    GIT_SHALLOW TRUE
+    URL https://github.com/vgmstream/vgmstream/archive/refs/heads/master.zip
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
@@ -43,6 +42,7 @@ FetchContent_MakeAvailable(nlohmann_json miniz vgmstream)
 add_library(vgmb_core STATIC
     src/Manifest.cpp
     src/BundleWriter.cpp
+    src/AudioProber.cpp
 )
 
 target_include_directories(vgmb_core PUBLIC

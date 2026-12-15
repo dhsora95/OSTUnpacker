@@ -20,7 +20,7 @@ namespace vgmb {
         std::vector<Variant> variants;
     };
 
-    std::string SeralizeManifest(const Manifest& manifest);
+    std::string SerializeManifest(const Manifest& manifest);
 
     Manifest DeserializeManifest(const std::string& json);
 
