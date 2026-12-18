@@ -1,74 +1,161 @@
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <string>
+#include <vector>
 
-#include "vgmb/AudioProber.hpp"
 #include "vgmb/BundleWriter.hpp"
+#include "vgmb/IArchivePlugin.hpp"
+#include "vgmb/ISongDiscoveryPlugin.hpp"
 #include "vgmb/Manifest.hpp"
+#include "vgmb/plugins/FolderArchivePlugin.hpp"
+#include "vgmb/plugins/LooseFilesDiscoveryPlugin.hpp"
+#include "vgmb/plugins/ZipArchivePlugin.hpp"
+#include "vgmb/plugins/WiiUArchivePlugin.hpp"
+
+namespace {
+
+const char* modeToString(vgmb::PlayMode mode) {
+    switch (mode) {
+        case vgmb::PlayMode::Single:     return "single";
+        case vgmb::PlayMode::Layered:    return "layered";
+        case vgmb::PlayMode::Sequential: return "sequential";
+    }
+    return "unknown";
+}
+
+// Ensures the temporary extraction folder is always cleaned up on exit
+struct TempDirGuard {
+    std::filesystem::path path;
+    ~TempDirGuard() {
+        if (!path.empty()) {
+            std::error_code ec;
+            std::filesystem::remove_all(path, ec);
+        }
+    }
+};
+
+} // namespace
 
 int main(int argc, char* argv[]) {
-    if (argc < 2) {
-        std::cerr << "Usage: vgmb_cli <input_audio> [output.vgmb]\n";
+    std::filesystem::path inputPath;
+    std::filesystem::path outputDir = "vgmb_out";
+    vgmb::MountOptions mountOpts;
+
+    // Parse: vgmb_cli <input> [output_dir] [--keys <key_file>]
+    int positional = 0;
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--keys" && i + 1 < argc) {
+            mountOpts.keyFilePath = argv[++i];
+        } else if (positional == 0) {
+            inputPath = arg;
+            ++positional;
+        } else if (positional == 1) {
+            outputDir = arg;
+            ++positional;
+        }
+    }
+
+    if (inputPath.empty()) {
+        std::cerr << "Usage: vgmb_cli <input_folder_or_archive> [output_dir] [--keys <keys.txt>]\n";
         return 1;
     }
 
-    std::filesystem::path inputPath = argv[1];
-    std::filesystem::path outputPath = (argc >= 3)
-        ? std::filesystem::path(argv[2])
-        : std::filesystem::path(inputPath.stem().string() + ".vgmb");
+    // 1. Register available archive plugins
+    std::vector<std::unique_ptr<vgmb::IArchivePlugin>> archivePlugins;
+    archivePlugins.push_back(std::make_unique<vgmb::FolderArchivePlugin>());
+    archivePlugins.push_back(std::make_unique<vgmb::ZipArchivePlugin>());
+    archivePlugins.push_back(std::make_unique<vgmb::WiiUArchivePlugin>());
 
-    // 1. Probe the audio file using libvgmstream
-    auto info = vgmb::ProbeAudio(inputPath);
-    if (!info) {
-        std::cerr << "Error: Could not open or decode audio file: " << inputPath << "\n";
+    vgmb::IArchivePlugin* archive = nullptr;
+    for (auto& plugin : archivePlugins) {
+        if (plugin->canHandle(inputPath)) {
+            archive = plugin.get();
+            break;
+        }
+    }
+
+    if (!archive) {
+        std::cerr << "Error: No archive plugin supports: " << inputPath << "\n";
         return 1;
     }
 
-    std::cout << "Probed: " << inputPath.filename().string() << "\n"
-              << "  Sample Rate: " << info->sampleRate << " Hz\n"
-              << "  Channels:    " << info->channels << "\n"
-              << "  Samples:     " << info->numSamples << "\n"
-              << "  Loop:        " << (info->hasLoop ? "Yes" : "No");
-    if (info->hasLoop) {
-        std::cout << " (" << info->loopStart << " -> " << info->loopEnd << ")";
-    }
-    std::cout << "\n  Subsongs:    " << info->subsongCount << "\n";
-
-    // 2. Build the Manifest from probed metadata
-    std::string archiveAudioPath = "raw/" + inputPath.filename().string();
-
-    vgmb::Manifest manifest;
-    manifest.title = inputPath.stem().string();
-    manifest.mode = vgmb::PlayMode::Single;
-    manifest.sampleRate = info->sampleRate;
-    manifest.loopStart = info->hasLoop ? info->loopStart : 0;
-    manifest.loopEnd = info->hasLoop ? info->loopEnd : info->numSamples;
-    manifest.variants.push_back({"main", archiveAudioPath, 0});
-
-    std::string manifestJson = vgmb::SerializeManifest(manifest);
-
-    // 3. Pack manifest.json + raw audio into an uncompressed .vgmb archive
-    vgmb::BundleWriter writer;
-    if (!writer.open(outputPath)) {
-        std::cerr << "Error: Could not create bundle: " << outputPath << "\n";
+    std::cout << "Mounting with [" << archive->name() << "]: " << inputPath << "\n";
+    if (!archive->mount(inputPath, mountOpts)) {
+        std::cerr << "Error: Failed to mount: " << inputPath << "\n";
         return 1;
     }
 
-    if (!writer.addText("manifest.json", manifestJson)) {
-        std::cerr << "Error: Failed to write manifest.json into bundle.\n";
+    // 2. Prepare temporary working directory for container extraction
+    TempDirGuard tempGuard{std::filesystem::temp_directory_path() / "vgmb_cli_work"};
+    std::error_code ec;
+    std::filesystem::remove_all(tempGuard.path, ec);
+    std::filesystem::create_directories(tempGuard.path, ec);
+
+    // 3. Register song discovery plugins and scan the mounted archive
+    std::vector<std::unique_ptr<vgmb::ISongDiscoveryPlugin>> discoveryPlugins;
+    discoveryPlugins.push_back(std::make_unique<vgmb::LooseFilesDiscoveryPlugin>());
+
+    vgmb::ISongDiscoveryPlugin* discovery = nullptr;
+    for (auto& plugin : discoveryPlugins) {
+        if (plugin->canHandle(*archive)) {
+            discovery = plugin.get();
+            break;
+        }
+    }
+
+    if (!discovery) {
+        std::cerr << "Error: No discovery plugin could scan this archive.\n";
+        archive->unmount();
         return 1;
     }
 
-    if (!writer.addFile(archiveAudioPath, inputPath)) {
-        std::cerr << "Error: Failed to add audio file into bundle.\n";
-        return 1;
+    std::cout << "Scanning with [" << discovery->name() << "]...\n";
+    auto songs = discovery->discover(*archive, tempGuard.path);
+    std::cout << "Discovered " << songs.size() << " song(s).\n";
+
+    if (songs.empty()) {
+        archive->unmount();
+        return 0;
     }
 
-    if (!writer.finalize()) {
-        std::cerr << "Error: Failed to finalize bundle.\n";
-        return 1;
+    // 4. Batch-pack every discovered song into its own .vgmb bundle
+    std::filesystem::create_directories(outputDir, ec);
+    int packedCount = 0;
+
+    for (const auto& song : songs) {
+        std::filesystem::path bundlePath = outputDir / (song.manifest.title + ".vgmb");
+        std::string manifestJson = vgmb::SerializeManifest(song.manifest);
+
+        vgmb::BundleWriter writer;
+        if (!writer.open(bundlePath)) {
+            std::cerr << "Error: Could not create " << bundlePath << "\n";
+            continue;
+        }
+
+        bool ok = writer.addText("manifest.json", manifestJson);
+        for (size_t i = 0; ok && i < song.sources.size(); ++i) {
+            auto diskPath = archive->extractFile(song.sources[i].virtualPath, tempGuard.path);
+            if (diskPath.empty()) {
+                ok = false;
+                break;
+            }
+            ok = writer.addFile(song.manifest.variants[i].file, diskPath);
+        }
+
+        if (ok && writer.finalize()) {
+            std::cout << "  Packed: " << bundlePath.filename().string()
+                      << " (" << modeToString(song.manifest.mode)
+                      << ", " << song.manifest.variants.size() << " variant(s))\n";
+            ++packedCount;
+        } else {
+            std::cerr << "  Failed: " << bundlePath.filename().string() << "\n";
+        }
     }
 
-    std::cout << "Successfully packed: " << outputPath << "\n";
+    archive->unmount();
+    std::cout << "Done. Packed " << packedCount << "/" << songs.size() << " bundle(s) into "
+              << outputDir << "\n";
     return 0;
 }

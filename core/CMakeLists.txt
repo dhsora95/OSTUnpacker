@@ -1,4 +1,5 @@
 include(FetchContent)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 
 FetchContent_Declare(
     nlohmann_json
@@ -11,6 +12,13 @@ FetchContent_Declare(
     URL https://github.com/richgel999/miniz/archive/refs/tags/3.0.2.zip
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
+
+FetchContent_Declare(
+    tiny_aes
+    GIT_REPOSITORY https://github.com/kokke/tiny-AES-c.git
+    GIT_TAG v1.0.0
+)
+FetchContent_MakeAvailable(tiny_aes)
 
 # Minimal libvgmstream build: disable CLI, player plugins, and external system codecs for now
 set(BUILD_CLI OFF CACHE BOOL "" FORCE)
@@ -36,13 +44,21 @@ FetchContent_Declare(
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 
-set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 FetchContent_MakeAvailable(nlohmann_json miniz vgmstream)
 
 add_library(vgmb_core STATIC
     src/Manifest.cpp
     src/BundleWriter.cpp
     src/AudioProber.cpp
+    src/plugins/FolderArchivePlugin.cpp
+    src/plugins/ZipArchivePlugin.cpp
+    src/plugins/LooseFilesDiscoveryPlugin.cpp
+    src/plugins/WiiUArchivePlugin.cpp
+    ${tiny_aes_SOURCE_DIR}/aes.c
+)
+
+target_include_directories(vgmb_core PRIVATE
+    ${tiny_aes_SOURCE_DIR}
 )
 
 target_include_directories(vgmb_core PUBLIC
